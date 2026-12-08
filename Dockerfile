@@ -27,97 +27,20 @@ ARG UBUNTU_DIGEST=sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e8
 FROM ubuntu:24.04@${UBUNTU_DIGEST}
 
 # ---------------------------------------------------------------------------
-# Pinned versions (single place to bump). ARG, not ENV: overridable with
+# Pinned versions. Each ARG is declared right above the step that uses it, not
+# in one block up here: every RUN after an ARG gets it in its environment, so a
+# value that changes is a cache miss for every step below its declaration. At
+# the top, bumping any version -- the Gradle warm commit, a tool's patch
+# release -- rebuilt the whole image from the first apt-get; next to its step,
+# it rebuilds that step and the ones after it. ARG, not ENV: overridable with
 # --build-arg, and they do not leak into the runtime environment of every
 # downstream CI job. Only the handful of values that tools actually read at
 # runtime are re-exported as ENV further down.
+#
+# A new tool's step, and its ARG, go as low as the steps it needs allow: when a
+# step changes, everything under it is built again.
 # ---------------------------------------------------------------------------
 ARG TARGETARCH
-
-# Ubuntu archive snapshot. https://snapshot.ubuntu.com serves the archive AND
-# the ports (arm64/riscv64) content from a single host, so one set of sources
-# covers every architecture we build for.
-ARG APT_SNAPSHOT=20260801T000000Z
-
-ARG CMAKE_VERSION=3.30.3
-ARG CMAKE_SHA256_X86_64=4a5864e9ff0d7945731fe6d14afb61490bf0ec154527bc3af0456bd8fa90decb
-ARG CMAKE_SHA256_AARCH64=420f17c58de4ed8b53c1055a34318aec5c06d94b04dac9dd3c72861dfdc99d52
-
-# Zig, used ONLY as a C/C++ cross-compiler for the Linux targets, so the shipped
-# binary can ask for an older glibc than this image has. See [linux] glibc in
-# raylib_multiplatform.toml and tools/linux_build.sh.
-ARG ZIG_VERSION=0.16.0
-ARG ZIG_SHA256_X86_64=70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
-ARG ZIG_SHA256_AARCH64=ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17
-# The glibc the cache is warmed for. It has to match the project's default,
-# because warming for the wrong one buys nothing.
-ARG ZIG_WARM_GLIBC=2.28
-
-# UPX, for [upx] in the .toml. In the image rather than downloaded per job for
-# the reason in the framework's CLAUDE.md: a download that fails on a bad day
-# takes the whole pipeline with it, and that is what the image is for.
-ARG UPX_VERSION=5.2.0
-ARG UPX_SHA256_X86_64=3db5d3294707439db97866feab8d75d800f028f48481a40547411824da4288a1
-ARG UPX_SHA256_AARCH64=55d48a61e8ffd17152db871c855376cba7f08e830b37799d0947a16dff8ec36c
-
-# butler, for publishing to itch.io. amd64 only -- broth.itch.zone publishes no
-# arm64 build, and the itch job is x64 anyway.
-ARG BUTLER_VERSION=15.24.0
-ARG BUTLER_SHA256_X86_64=bee1d708b5ed3dc7efcda3b5416ad5ca87a04d7e5fb6ebada510f3ba0cba3b69
-
-# clang-format and clang-tidy for the lint job, from PyPI because that is the
-# only place they are published at a pinned patch version -- distro packages
-# move. These MUST match clang_format/clang_tidy in the framework's
-# thirdparty/FROZEN_VERSIONS.md; versions_check.sh compares them.
-ARG CLANG_TOOLS_VERSION=22.1.8
-
-# actionlint, for the lint job. amd64 only, which is what that job runs on.
-ARG ACTIONLINT_VERSION=1.7.12
-ARG ACTIONLINT_SHA256_X86_64=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-
-# tcc: one commit of tcc's repository, the branch it develops on (`mob`).
-ARG TCC_COMMIT=e23dabed154a8495f3ac1ff3cc9d04fa1c207893
-# xwin, from its GitHub release, pinned by the sha256 of each architecture's tarball.
-ARG XWIN_VERSION=0.10.0
-ARG XWIN_SHA256_X86_64=d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88
-ARG XWIN_SHA256_AARCH64=6d56d28537a86f37aa3d041318898f25ee3100c6b6ec332ad873c28faf37be23
-
-ARG NINJA_VERSION=1.12.1
-ARG NINJA_SHA256_X86_64=6f98805688d19672bd699fbbfa2c2cf0fc054ac3df1f0e6a47664d963d530255
-ARG NINJA_SHA256_AARCH64=5c25c6570b0155e95fce5918cb95f1ad9870df5768653afe128db822301a05a1
-
-# emsdk pinned by COMMIT, not by tag: `--branch <sha>` is not a thing (git only
-# accepts refs there), so the install below fetches the commit explicitly.
-# ca7b40ae = tag 3.1.61.
-ARG EMSDK_COMMIT=ca7b40ae222a2d8763b6ac845388744b0e57cfb7
-ARG EMSCRIPTEN_VERSION=3.1.61
-
-# Android. platform 36 = Android 16, required by Google Play for every upload
-# from 2026-08-31. NDK r28 aligns ELF segments to 16 KB by default, which Play
-# also requires. cmake 3.31.6 is installed *into the SDK* so Gradle's
-# externalNativeBuild resolves it there instead of accidentally binding to
-# whatever /opt/cmake happens to be.
-ARG ANDROID_CMDLINE_TOOLS=15859902
-ARG ANDROID_CMDLINE_TOOLS_SHA256=4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
-ARG ANDROID_PLATFORM=android-36
-ARG ANDROID_BUILD_TOOLS=36.0.0
-ARG ANDROID_NDK_VERSION=28.2.13676358
-ARG ANDROID_SDK_CMAKE=3.31.6
-
-# Mull, mutation testing for C and C++. It is a clang pass plugin, so it is
-# built per LLVM release and has to be the one for the clang this image
-# compiles with: noble's clang is 18.1.3, and so are the llvm-18 and
-# libclang-rt-18-dev the apt list installs. The install step refuses a Mull
-# built for any other LLVM.
-ARG MULL_VERSION=0.34.1
-ARG MULL_LLVM_VERSION=18.1.3
-ARG MULL_SHA256_X86_64=983ea9c84ecab621414d5442a66c1a1ce4127491b79d42fd5e2fd6fe01d02699
-ARG MULL_SHA256_AARCH64=598d17a5b5304f5eae7492bd4269e9f5a57dcffc1c4a40af75336c9a8a1ef5ad
-
-# The raylib_multiplatform commit whose Android build warms the Gradle home
-# (amd64 only; see the Gradle section). A full SHA, for the same reason emsdk is
-# pinned by one. Bump it when raymob's Gradle, AGP or dependencies change.
-ARG GRADLE_WARM_COMMIT=259e1b349dfbb7a7c2e93523e6605656aefec458
 
 ENV ANDROID_HOME=/opt/android-sdk \
     EMSDK_HOME=/opt/emsdk \
@@ -136,6 +59,10 @@ ENV ANDROID_HOME=/opt/android-sdk \
 #      left on ports.ubuntu.com — do that here and the arm64 variant ends up
 #      with no repositories at all.
 # ---------------------------------------------------------------------------
+# Ubuntu archive snapshot. https://snapshot.ubuntu.com serves the archive AND
+# the ports (arm64/riscv64) content from a single host, so one set of sources
+# covers every architecture we build for.
+ARG APT_SNAPSHOT=20260801T000000Z
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends ca-certificates; \
@@ -282,6 +209,15 @@ RUN apt-get install -y --no-install-recommends \
 # a plugin that fails to load or misbehaves. Hence the assertion: the LLVM this
 # .deb was built for, the LLVM apt installed and the clang on PATH must be one
 # version.
+# Mull, mutation testing for C and C++. It is a clang pass plugin, so it is
+# built per LLVM release and has to be the one for the clang this image
+# compiles with: noble's clang is 18.1.3, and so are the llvm-18 and
+# libclang-rt-18-dev the apt list installs. The install step refuses a Mull
+# built for any other LLVM.
+ARG MULL_VERSION=0.34.1
+ARG MULL_LLVM_VERSION=18.1.3
+ARG MULL_SHA256_X86_64=983ea9c84ecab621414d5442a66c1a1ce4127491b79d42fd5e2fd6fe01d02699
+ARG MULL_SHA256_AARCH64=598d17a5b5304f5eae7492bd4269e9f5a57dcffc1c4a40af75336c9a8a1ef5ad
 RUN set -eux; \
     case "$TARGETARCH" in \
         arm64) mull_arch=aarch64; sha="$MULL_SHA256_AARCH64" ;; \
@@ -345,6 +281,8 @@ RUN if [ "$TARGETARCH" = "amd64" ]; then set -eux; \
 # Linux only; it is built on arm64 too, where it compiles, so the image is the
 # same list on both.
 # ---------------------------------------------------------------------------
+# tcc: one commit of tcc's repository, the branch it develops on (`mob`).
+ARG TCC_COMMIT=e23dabed154a8495f3ac1ff3cc9d04fa1c207893
 RUN set -eux; \
     mkdir /tmp/tcc; cd /tmp/tcc; \
     git init -q; \
@@ -363,6 +301,10 @@ RUN set -eux; \
 # the developer's own machine (`rmp build windows clang-cl`), once, after they
 # accept Microsoft's licence. The tool is here; what it downloads never is.
 # ---------------------------------------------------------------------------
+# xwin, from its GitHub release, pinned by the sha256 of each architecture's tarball.
+ARG XWIN_VERSION=0.10.0
+ARG XWIN_SHA256_X86_64=d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88
+ARG XWIN_SHA256_AARCH64=6d56d28537a86f37aa3d041318898f25ee3100c6b6ec332ad873c28faf37be23
 RUN set -eux; \
     case "$TARGETARCH" in \
         arm64) arch=aarch64; sha="$XWIN_SHA256_AARCH64" ;; \
@@ -384,6 +326,9 @@ RUN set -eux; \
 # ---------------------------------------------------------------------------
 # CMake (pinned + verified; replaces distro version)
 # ---------------------------------------------------------------------------
+ARG CMAKE_VERSION=3.30.3
+ARG CMAKE_SHA256_X86_64=4a5864e9ff0d7945731fe6d14afb61490bf0ec154527bc3af0456bd8fa90decb
+ARG CMAKE_SHA256_AARCH64=420f17c58de4ed8b53c1055a34318aec5c06d94b04dac9dd3c72861dfdc99d52
 RUN set -eux; \
     case "$TARGETARCH" in \
         arm64) arch=aarch64; sha="$CMAKE_SHA256_AARCH64" ;; \
@@ -405,6 +350,9 @@ ENV ZIG_GLOBAL_CACHE_DIR=/opt/zig-cache
 # ---------------------------------------------------------------------------
 # Ninja (pinned + verified)
 # ---------------------------------------------------------------------------
+ARG NINJA_VERSION=1.12.1
+ARG NINJA_SHA256_X86_64=6f98805688d19672bd699fbbfa2c2cf0fc054ac3df1f0e6a47664d963d530255
+ARG NINJA_SHA256_AARCH64=5c25c6570b0155e95fce5918cb95f1ad9870df5768653afe128db822301a05a1
 RUN set -eux; \
     case "$TARGETARCH" in \
         arm64) ninja_asset=ninja-linux-aarch64.zip; sha="$NINJA_SHA256_AARCH64" ;; \
@@ -421,6 +369,12 @@ RUN set -eux; \
 # ---------------------------------------------------------------------------
 # UPX (pinned + verified)
 # ---------------------------------------------------------------------------
+# UPX, for [upx] in the .toml. In the image rather than downloaded per job for
+# the reason in the framework's CLAUDE.md: a download that fails on a bad day
+# takes the whole pipeline with it, and that is what the image is for.
+ARG UPX_VERSION=5.2.0
+ARG UPX_SHA256_X86_64=3db5d3294707439db97866feab8d75d800f028f48481a40547411824da4288a1
+ARG UPX_SHA256_AARCH64=55d48a61e8ffd17152db871c855376cba7f08e830b37799d0947a16dff8ec36c
 RUN set -eux; \
     case "$TARGETARCH" in \
         arm64) upx_arch=arm64;  sha="$UPX_SHA256_AARCH64" ;; \
@@ -439,6 +393,9 @@ RUN set -eux; \
 # ---------------------------------------------------------------------------
 # actionlint (pinned + verified). amd64 only.
 # ---------------------------------------------------------------------------
+# actionlint, for the lint job. amd64 only, which is what that job runs on.
+ARG ACTIONLINT_VERSION=1.7.12
+ARG ACTIONLINT_SHA256_X86_64=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
 RUN set -eux; \
     if [ "$TARGETARCH" = "arm64" ]; then \
         echo "actionlint: amd64 only; skipping"; \
@@ -459,6 +416,11 @@ RUN set -eux; \
 # Installed with --break-system-packages because this is a build image with one
 # Python and no other tenant: a venv here would only add a path for every job to
 # remember.
+# clang-format and clang-tidy for the lint job, from PyPI because that is the
+# only place they are published at a pinned patch version -- distro packages
+# move. These MUST match clang_format/clang_tidy in the framework's
+# thirdparty/FROZEN_VERSIONS.md; versions_check.sh compares them.
+ARG CLANG_TOOLS_VERSION=22.1.8
 RUN set -eux; \
     python3 -m pip install --no-cache-dir --break-system-packages \
         "clang-format==${CLANG_TOOLS_VERSION}" \
@@ -491,6 +453,10 @@ assert pygments.__file__.startswith('/usr/lib/python3/dist-packages/'), pygments
 # ---------------------------------------------------------------------------
 # butler (pinned + verified). amd64 only.
 # ---------------------------------------------------------------------------
+# butler, for publishing to itch.io. amd64 only -- broth.itch.zone publishes no
+# arm64 build, and the itch job is x64 anyway.
+ARG BUTLER_VERSION=15.24.0
+ARG BUTLER_SHA256_X86_64=bee1d708b5ed3dc7efcda3b5416ad5ca87a04d7e5fb6ebada510f3ba0cba3b69
 RUN set -eux; \
     if [ "$TARGETARCH" = "arm64" ]; then \
         echo "butler: no arm64 build published; skipping"; \
@@ -521,6 +487,15 @@ RUN set -eux; \
 #
 # ZIG_GLOBAL_CACHE_DIR is exported below so the cache built here is the cache
 # the build finds.
+# Zig, used ONLY as a C/C++ cross-compiler for the Linux targets, so the shipped
+# binary can ask for an older glibc than this image has. See [linux] glibc in
+# raylib_multiplatform.toml and tools/linux_build.sh.
+ARG ZIG_VERSION=0.16.0
+ARG ZIG_SHA256_X86_64=70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
+ARG ZIG_SHA256_AARCH64=ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17
+# The glibc the cache is warmed for. It has to match the project's default,
+# because warming for the wrong one buys nothing.
+ARG ZIG_WARM_GLIBC=2.28
 RUN set -eux; \
     case "$TARGETARCH" in \
         arm64) zig_arch=aarch64; sha="$ZIG_SHA256_AARCH64" ;; \
@@ -549,6 +524,11 @@ RUN set -eux; \
 # only accepts refs for --branch. init + fetch <sha> + checkout FETCH_HEAD is
 # the shallow-clone-a-commit idiom.
 # ---------------------------------------------------------------------------
+# emsdk pinned by COMMIT, not by tag: `--branch <sha>` is not a thing (git only
+# accepts refs there), so the install below fetches the commit explicitly.
+# ca7b40ae = tag 3.1.61.
+ARG EMSDK_COMMIT=ca7b40ae222a2d8763b6ac845388744b0e57cfb7
+ARG EMSCRIPTEN_VERSION=3.1.61
 RUN set -eux; \
     mkdir -p ${EMSDK_HOME}; \
     cd ${EMSDK_HOME}; \
@@ -565,6 +545,17 @@ ENV EMSDK=${EMSDK_HOME} \
 # ---------------------------------------------------------------------------
 # Android SDK/NDK. NDK host binaries are x86_64-only, so skip on arm64.
 # ---------------------------------------------------------------------------
+# Android. platform 36 = Android 16, required by Google Play for every upload
+# from 2026-08-31. NDK r28 aligns ELF segments to 16 KB by default, which Play
+# also requires. cmake 3.31.6 is installed *into the SDK* so Gradle's
+# externalNativeBuild resolves it there instead of accidentally binding to
+# whatever /opt/cmake happens to be.
+ARG ANDROID_CMDLINE_TOOLS=15859902
+ARG ANDROID_CMDLINE_TOOLS_SHA256=4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+ARG ANDROID_PLATFORM=android-36
+ARG ANDROID_BUILD_TOOLS=36.0.0
+ARG ANDROID_NDK_VERSION=28.2.13676358
+ARG ANDROID_SDK_CMAKE=3.31.6
 RUN if [ "$TARGETARCH" = "amd64" ]; then set -eux; \
         curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS}_latest.zip" \
             -o /tmp/cmdtools.zip; \
@@ -635,6 +626,10 @@ ENV PATH=${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools
 # arm64 has no Android SDK (see above), so there the Gradle home is an empty,
 # writable directory: the variable never points at nothing.
 ENV GRADLE_USER_HOME=/opt/gradle-home
+# The raylib_multiplatform commit whose Android build warms the Gradle home
+# (amd64 only; see the Gradle section). A full SHA, for the same reason emsdk is
+# pinned by one. Bump it when raymob's Gradle, AGP or dependencies change.
+ARG GRADLE_WARM_COMMIT=259e1b349dfbb7a7c2e93523e6605656aefec458
 RUN set -eux; \
     mkdir -p "$GRADLE_USER_HOME"; \
     if [ "$TARGETARCH" = "amd64" ]; then \
