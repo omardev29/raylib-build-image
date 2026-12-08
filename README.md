@@ -26,10 +26,12 @@ Four separate things, all of which have to hold or the word is marketing:
 | Emscripten | emsdk fetched by **commit SHA**, not by tag (tags are movable) |
 | Gradle home | Warmed from the framework at a pinned **commit SHA**, and proven `--offline` before the image is published |
 
-Everything lives in the `ARG` block at the top of the `Dockerfile`. Bump a
-version deliberately, never by accident — and when you do, bump the matching row
-in the template's `thirdparty/FROZEN_VERSIONS.md`; the template's
-`tools/versions_check.sh` fails CI if the two drift apart.
+Every version is an `ARG` of the `Dockerfile`, declared right above the step
+that uses it: a RUN gets every ARG declared before it in its environment, so a
+bump rebuilds its own step and the ones after it, and the steps above come from
+the cache. Bump a version deliberately, never by accident — and when you do,
+bump the matching row in the template's `thirdparty/FROZEN_VERSIONS.md`; the
+template's `tools/versions_check.sh` fails CI if the two drift apart.
 
 The image also writes `/etc/raylib-build-image.json`, a manifest of every pinned
 version plus the architecture. Every containerised CI job `cat`s it as its first
