@@ -66,9 +66,28 @@ RUN set -eu; \
 # Apt frozen to the build image's snapshot (see the build image's Dockerfile:
 # snapshot.ubuntu.com is HTTPS-only, so ca-certificates comes first, and the
 # frozen Release file needs Check-Valid-Until off).
+#
+# Every apt-get that downloads goes through retry. snapshot.ubuntu.com answers
+# 500, 502 and 503 for hours at a time -- on 2026-12-09 three builds of this
+# image in a row died on it, the last after 26 minutes of downloading -- and
+# apt asks once: Acquire::Retries tries again after a connection that failed,
+# never after an HTTP error (apt 2.8, against a server that answers 503). So
+# retry runs the command again, up to ten times, waiting 30 s longer each
+# time. What a failed install did fetch stays in /var/cache/apt/archives --
+# docker-clean empties it only after dpkg or an update runs -- so each try
+# fetches what the one before did not.
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates; \
+    retry() { \
+        n=1; \
+        until "$@"; do \
+            if [ "$n" -ge 10 ]; then echo "FAIL: $* failed 10 times" >&2; return 1; fi; \
+            echo "RETRY: $* failed (try $n of 10); again in $((n * 30)) s" >&2; \
+            sleep $((n * 30)); \
+            n=$((n + 1)); \
+        done; \
+    }; \
+    retry apt-get update; \
+    retry apt-get install -y --no-install-recommends ca-certificates; \
     rm -rf /var/lib/apt/lists/*; \
     rm -f /etc/apt/sources.list.d/ubuntu.sources; \
     printf '%s\n' \
@@ -78,7 +97,7 @@ RUN set -eux; \
         > /etc/apt/sources.list; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' \
         > /etc/apt/apt.conf.d/99no-check-valid-until; \
-    apt-get update
+    retry apt-get update
 
 # What the framework's riscv64 job runs, and nothing else:
 #   build-essential gcc g++  the compilers, gcc 13 like the cross toolchain
@@ -93,7 +112,17 @@ RUN set -eux; \
 #   xvfb xauth libgl1-mesa-dri
 #                            an X server and Mesa's llvmpipe, to start the game
 #                            on; xauth is only a Recommends of xvfb
-RUN apt-get install -y --no-install-recommends \
+RUN set -eux; \
+    retry() { \
+        n=1; \
+        until "$@"; do \
+            if [ "$n" -ge 10 ]; then echo "FAIL: $* failed 10 times" >&2; return 1; fi; \
+            echo "RETRY: $* failed (try $n of 10); again in $((n * 30)) s" >&2; \
+            sleep $((n * 30)); \
+            n=$((n + 1)); \
+        done; \
+    }; \
+    retry apt-get install -y --no-install-recommends \
         build-essential gcc g++ \
         ninja-build \
         binutils file \
@@ -103,8 +132,8 @@ RUN apt-get install -y --no-install-recommends \
         pkg-config \
         libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev \
         libgl1-mesa-dev libwayland-dev libxkbcommon-dev wayland-protocols \
-        xvfb xauth libgl1-mesa-dri \
-    && rm -rf /var/lib/apt/lists/*
+        xvfb xauth libgl1-mesa-dri; \
+    rm -rf /var/lib/apt/lists/*
 
 # CMake, from Kitware's release source (no riscv64 binary is released). No
 # OpenSSL: nothing the framework's build downloads through CMake.
