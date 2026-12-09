@@ -1,6 +1,6 @@
-# raylib_multiplatform -- the image its riscv64 build runs in, on RISC-V
+# rmp -- the image its riscv64 build runs in, on RISC-V
 #
-#   ghcr.io/omardev29/raylib-build-riscv64
+#   ghcr.io/omardev29/rmp-image-build-riscv64
 #
 # The framework's linux-riscv64-glibc target is built twice over, by choice:
 # natively, on a RISE RISC-V runner (`runs-on: ubuntu-24.04-riscv`, real
@@ -10,7 +10,7 @@
 # runs on the RISE runner and enters this image with `docker run` for the
 # commands that build, pack and start the game.
 #
-# WHY NOT THE BUILD IMAGE. ghcr.io/omardev29/raylib-build is amd64 and arm64,
+# WHY NOT THE BUILD IMAGE. ghcr.io/omardev29/rmp-image-build is amd64 and arm64,
 # and most of what it carries has no riscv64 build at all -- zig's warmed libc++
 # cache, Mull, emsdk, the Android SDK and NDK, the Gradle home, mingw, wine,
 # xwin, Kitware's CMake binaries, UPX's release binaries. The riscv64 job needs
@@ -36,11 +36,11 @@
 # NO UPX. The framework never packs linux-riscv64-glibc: UPX 5.2.0's riscv64
 # stub dies with SIGTRAP on every kernel before 6.3, RISE's 5.10 among them --
 # memfd_create(MFD_EXEC) is EINVAL there, and that stub, unlike amd64's and
-# arm64's, never tries again without the flag (raylib_multiplatform's
+# arm64's, never tries again without the flag (rmp's
 # CLAUDE.md). tools/upx_pack.sh leaves a target [upx] does not pack without
 # calling upx at all.
 #
-#   docker build -t raylib-build-riscv64 riscv64/        # on a riscv64 machine
+#   docker build -t rmp-image-build-riscv64 riscv64/        # on a riscv64 machine
 
 ARG UBUNTU_DIGEST=sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c538ea
 FROM ubuntu:24.04@${UBUNTU_DIGEST}
@@ -66,9 +66,34 @@ RUN set -eu; \
 # Apt frozen to the build image's snapshot (see the build image's Dockerfile:
 # snapshot.ubuntu.com is HTTPS-only, so ca-certificates comes first, and the
 # frozen Release file needs Check-Valid-Until off).
+#
+# Every apt-get that downloads goes through retry. snapshot.ubuntu.com answers
+# 500, 502 and 503 for hours at a time -- on 2026-12-09 three builds of this
+# image in a row died on it, the last after 26 minutes of downloading -- and
+# apt asks once: Acquire::Retries tries again after a connection that failed,
+# never after an HTTP error (apt 2.8, against a server that answers 503). So
+# retry runs the command again, up to ten times, waiting 30 s longer each
+# time. What a failed install did fetch stays in /var/cache/apt/archives --
+# docker-clean empties it only after dpkg or an update runs -- so each try
+# fetches what the one before did not. And an update says it failed only with
+# --error-on=any: an index it could not fetch after a failure apt calls
+# transient is a "W: Failed to fetch" and exit status 0, and the install after
+# it finds no gcc. That is how the first build with retry died on 2026-12-09:
+# noble's InRelease ignored three times, then a 502, a W, and ten installs that
+# found nothing. A local source that refuses the connection does the same:
+# exit 0 without the flag, 100 with it.
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates; \
+    retry() { \
+        n=1; \
+        until "$@"; do \
+            if [ "$n" -ge 10 ]; then echo "FAIL: $* failed 10 times" >&2; return 1; fi; \
+            echo "RETRY: $* failed (try $n of 10); again in $((n * 30)) s" >&2; \
+            sleep $((n * 30)); \
+            n=$((n + 1)); \
+        done; \
+    }; \
+    retry apt-get update --error-on=any; \
+    retry apt-get install -y --no-install-recommends ca-certificates; \
     rm -rf /var/lib/apt/lists/*; \
     rm -f /etc/apt/sources.list.d/ubuntu.sources; \
     printf '%s\n' \
@@ -78,7 +103,7 @@ RUN set -eux; \
         > /etc/apt/sources.list; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' \
         > /etc/apt/apt.conf.d/99no-check-valid-until; \
-    apt-get update
+    retry apt-get update --error-on=any
 
 # What the framework's riscv64 job runs, and nothing else:
 #   build-essential gcc g++  the compilers, gcc 13 like the cross toolchain
@@ -93,7 +118,17 @@ RUN set -eux; \
 #   xvfb xauth libgl1-mesa-dri
 #                            an X server and Mesa's llvmpipe, to start the game
 #                            on; xauth is only a Recommends of xvfb
-RUN apt-get install -y --no-install-recommends \
+RUN set -eux; \
+    retry() { \
+        n=1; \
+        until "$@"; do \
+            if [ "$n" -ge 10 ]; then echo "FAIL: $* failed 10 times" >&2; return 1; fi; \
+            echo "RETRY: $* failed (try $n of 10); again in $((n * 30)) s" >&2; \
+            sleep $((n * 30)); \
+            n=$((n + 1)); \
+        done; \
+    }; \
+    retry apt-get install -y --no-install-recommends \
         build-essential gcc g++ \
         ninja-build \
         binutils file \
@@ -103,8 +138,8 @@ RUN apt-get install -y --no-install-recommends \
         pkg-config \
         libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev \
         libgl1-mesa-dev libwayland-dev libxkbcommon-dev wayland-protocols \
-        xvfb xauth libgl1-mesa-dri \
-    && rm -rf /var/lib/apt/lists/*
+        xvfb xauth libgl1-mesa-dri; \
+    rm -rf /var/lib/apt/lists/*
 
 # CMake, from Kitware's release source (no riscv64 binary is released). No
 # OpenSSL: nothing the framework's build downloads through CMake.
@@ -136,7 +171,7 @@ RUN set -eu; \
     deb() { dpkg-query -W -f='${Version}' "$1"; }; \
     { \
       echo '{'; \
-      kv image        raylib-build-riscv64; \
+      kv image        rmp-image-build-riscv64; \
       kv arch         "$(dpkg --print-architecture)"; \
       kv ubuntu       "$(. /etc/os-release && echo "$VERSION_ID")"; \
       kv ubuntu_digest "${UBUNTU_DIGEST}"; \
@@ -148,10 +183,10 @@ RUN set -eu; \
       kv python       "$(python3 -c 'import platform; print(platform.python_version())')"; \
       printf '  "%s": "%s"\n' mesa "$(deb libgl1-mesa-dri)"; \
       echo '}'; \
-    } > /etc/raylib-build-riscv64.json; \
-    cat /etc/raylib-build-riscv64.json; \
-    python3 -m json.tool /etc/raylib-build-riscv64.json > /dev/null; \
-    if grep -n '": ""' /etc/raylib-build-riscv64.json; then \
+    } > /etc/rmp-image-build-riscv64.json; \
+    cat /etc/rmp-image-build-riscv64.json; \
+    python3 -m json.tool /etc/rmp-image-build-riscv64.json > /dev/null; \
+    if grep -n '": ""' /etc/rmp-image-build-riscv64.json; then \
         echo "FAIL: a manifest key above read an empty value" >&2; \
         exit 1; \
     fi

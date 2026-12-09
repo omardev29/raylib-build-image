@@ -1,13 +1,13 @@
-# raylib-build-image
+# rmp-image
 
-Frozen CI images for [`raylib_multiplatform`](https://github.com/omardev29/raylib_multiplatform).
+Frozen CI images for [`rmp`](https://github.com/omardev29/rmp).
 Two of them, built by two workflows that never rebuild each other:
 
 | Image | Built from | What runs in it |
 |---|---|---|
-| `ghcr.io/omardev29/raylib-build` | `Dockerfile` (+ `python/`, `smoke/`, `verify/`), `docker-image.yaml` | Every Linux, Web and Android job: the whole toolchain. amd64 + arm64. |
-| `ghcr.io/omardev29/raylib-run-alpine` | `alpine/`, `alpine-image.yaml` | The `musl-x64-run` job: Alpine, where the musl binary is started. amd64 only. [Below.](#the-alpine-run-image-raylib-run-alpine) |
-| `ghcr.io/omardev29/raylib-build-riscv64` | `riscv64/`, `riscv64-image.yaml` | The `riscv64` job on a RISE RISC-V runner: native gcc 13, CMake, Ninja, Xvfb and Mesa. riscv64 only, built on RISC-V. [Below.](#the-riscv64-build-image-raylib-build-riscv64) |
+| `ghcr.io/omardev29/rmp-image-build` | `Dockerfile` (+ `python/`, `smoke/`, `verify/`), `docker-image.yaml` | Every Linux, Web and Android job: the whole toolchain. amd64 + arm64. |
+| `ghcr.io/omardev29/rmp-image-run-alpine` | `alpine/`, `alpine-image.yaml` | The `musl-x64-run` job: Alpine, where the musl binary is started. amd64 only. [Below.](#the-alpine-run-image-rmp-image-run-alpine) |
+| `ghcr.io/omardev29/rmp-image-build-riscv64` | `riscv64/`, `riscv64-image.yaml` | The `riscv64` job on a RISE RISC-V runner: native gcc 13, CMake, Ninja, Xvfb and Mesa. riscv64 only, built on RISC-V. [Below.](#the-riscv64-build-image-rmp-image-build-riscv64) |
 
 The template's Linux jobs run **inside the build image** (`container:`), so every
 compiler and library is pinned and nothing is downloaded at job time — that's
@@ -33,7 +33,7 @@ the cache. Bump a version deliberately, never by accident — and when you do,
 bump the matching row in the template's `thirdparty/FROZEN_VERSIONS.md`; the
 template's `tools/versions_check.sh` fails CI if the two drift apart.
 
-The image also writes `/etc/raylib-build-image.json`, a manifest of every pinned
+The image also writes `/etc/rmp-image-build.json`, a manifest of every pinned
 version plus the architecture. Every containerised CI job `cat`s it as its first
 step, so a failing log always states exactly which toolchain produced it.
 
@@ -178,7 +178,7 @@ To regenerate it, inside this image, from the repository root (the command is
 also in `lock.py`'s docstring):
 
 ```sh
-docker run --rm -v "$PWD":/w -w /w ghcr.io/omardev29/raylib-build:latest sh -c '
+docker run --rm -v "$PWD":/w -w /w ghcr.io/omardev29/rmp-image-build:latest sh -c '
     apt-get update -qq && apt-get install -y -qq python3-venv >/dev/null &&
     python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pip-tools==7.6.2 &&
     /tmp/v/bin/python python/lock.py'
@@ -211,7 +211,7 @@ docker run --rm -v "$PWD":/w -w /w ghcr.io/omardev29/raylib-build:latest sh -c '
 
 ## Setup
 
-1. Create this repository on GitHub (e.g. `raylib-build-image`).
+1. Create this repository on GitHub (e.g. `rmp-image`).
 2. `git init`, add these files, commit and push.
 3. The workflow publishes the image (needs the default `GITHUB_TOKEN`; the repo
    must allow Packages writes — on by default for public repos).
@@ -228,7 +228,7 @@ docker run --rm -v "$PWD":/w -w /w ghcr.io/omardev29/raylib-build:latest sh -c '
    **Pin the digest, not `:latest`.** A tag can be moved out from under you; a
    digest cannot.
 
-## The Alpine run image (`raylib-run-alpine`)
+## The Alpine run image (`rmp-image-run-alpine`)
 
 `alpine/Dockerfile`. The framework ships `linux-x64-musl` for Alpine and every
 other musl distribution, and its `musl-x64-run` job starts that binary **on
@@ -260,7 +260,7 @@ each package per release branch and deletes the one it replaces, so
 `apk add foo=1.2-r0` breaks the day a security fix lands, and there is no
 snapshot archive like `snapshot.ubuntu.com` to point at. What CI runs is frozen
 by the digest the framework pins. What a rebuild installs floats within v3.20,
-and `/etc/raylib-run-alpine.json` lists **every** installed package with its
+and `/etc/rmp-image-run-alpine.json` lists **every** installed package with its
 version, read from apk's own database, so two builds can be diffed line by line.
 The job prints it first, like the build image's manifest.
 
@@ -294,18 +294,18 @@ Pin it in the framework in the **two** places that carry it --
 The framework's job pulls it with its own `GITHUB_TOKEN`, which can read a
 package of another repository only when that package is public -- and a game
 made with `rmp new` pulls it from yet another repository. So **the package must
-be public**, like `raylib-build`: after the first publish, check its visibility
+be public**, like `rmp-image-build`: after the first publish, check its visibility
 in the package's settings.
 
 To build and check it locally:
 
 ```sh
-docker build -t raylib-run-alpine alpine/
+docker build -t rmp-image-run-alpine alpine/
 docker run --rm --init --network none -e EXPECT_ARCH=amd64 \
-    -v "$PWD/alpine/verify:/verify:ro" raylib-run-alpine sh /verify/image.sh
+    -v "$PWD/alpine/verify:/verify:ro" rmp-image-run-alpine sh /verify/image.sh
 ```
 
-## The riscv64 build image (`raylib-build-riscv64`)
+## The riscv64 build image (`rmp-image-build-riscv64`)
 
 `riscv64/Dockerfile`. The framework builds `linux-riscv64-glibc` natively on a
 RISC-V board -- [RISE](https://riscv-runners.riseproject.dev/)'s (`runs-on: ubuntu-24.04-riscv`)

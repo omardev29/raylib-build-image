@@ -14,7 +14,7 @@ set -eu
 
 : "${EXPECT_ARCH:?EXPECT_ARCH must be amd64}"
 
-MANIFEST=/etc/raylib-run-alpine.json
+MANIFEST=/etc/rmp-image-run-alpine.json
 cat "$MANIFEST"
 
 # The architecture, twice: what the manifest says, and what apk says.

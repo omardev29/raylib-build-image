@@ -1,5 +1,5 @@
 # Builds the riscv64 build image (riscv64/Dockerfile) ON A RISC-V MACHINE and
-# pushes it to GHCR as ghcr.io/<owner>/raylib-build-riscv64. The framework's
+# pushes it to GHCR as ghcr.io/<owner>/rmp-image-build-riscv64. The framework's
 # riscv64 job runs on a RISE runner and builds, packs and starts the game in
 # it, pinned by digest, so that job downloads nothing at job time either.
 #
@@ -76,7 +76,7 @@ jobs:
         id: img
         run: |
           owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
-          echo "name=${owner}/raylib-build-riscv64" >> "$GITHUB_OUTPUT"
+          echo "name=${owner}/rmp-image-build-riscv64" >> "$GITHUB_OUTPUT"
 
       # The board's own Docker, its own architecture: no buildx, no emulator.
       - name: Build image
@@ -145,7 +145,7 @@ jobs:
             echo "${IMAGE}@${DIGEST}"
             echo '```'
             echo
-            echo "Pin it in \`raylib_multiplatform\`: \`riscv64_build_image\` in"
+            echo "Pin it in \`rmp\`: \`riscv64_build_image\` in"
             echo "\`.github/workflows/ci.yml\` and \`build_riscv64_digest\` in \`thirdparty/FROZEN_VERSIONS.md\`."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "${IMAGE}@${DIGEST}"

@@ -3,7 +3,7 @@
 Run it INSIDE this image (any build of it: what matters is CPython 3.12 on
 Linux, the interpreter the lock is installed into), from the repository root:
 
-    docker run --rm -v "$PWD":/w -w /w ghcr.io/omardev29/raylib-build:latest sh -c '
+    docker run --rm -v "$PWD":/w -w /w ghcr.io/omardev29/rmp-image-build:latest sh -c '
         apt-get update -qq && apt-get install -y -qq python3-venv >/dev/null &&
         python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pip-tools==7.6.2 &&
         /tmp/v/bin/python python/lock.py'

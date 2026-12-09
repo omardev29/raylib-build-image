@@ -1,4 +1,4 @@
-# raylib_multiplatform — CI build image
+# rmp — CI build image
 #
 # One image with the full toolchain so CI builds are reproducible and download
 # nothing at job time. Built for linux/amd64 and linux/arm64.
@@ -17,7 +17,7 @@
 # bump the matching row in the template's thirdparty/FROZEN_VERSIONS.md —
 # tools/versions_check.sh fails CI if the two drift apart.
 #
-#   docker build -t raylib-build .
+#   docker build -t rmp-image-build .
 
 # ---------------------------------------------------------------------------
 # Base image, pinned by digest. This is `ubuntu:24.04` as of 2026-08-10.
@@ -128,7 +128,7 @@ RUN apt-get install -y --no-install-recommends \
         shellcheck \
         # Python (emsdk invokes `python`; noble only ships python3).
         # 3.12 gives `tomllib` in the stdlib, which is what tools/configure.py
-        # parses raylib_multiplatform.toml with — no pip, nothing downloaded.
+        # parses rmp.toml with — no pip, nothing downloaded.
         python3 \
         python-is-python3 \
         # Pillow, for generating the Android launcher icons from the single
@@ -440,11 +440,11 @@ RUN set -eux; \
 # finds them already satisfied and leaves Debian's copies alone. The assertion
 # after the install is what proves it: both still import from
 # /usr/lib/python3/dist-packages, where apt put them.
-COPY python/requirements-ci.txt /usr/local/share/raylib-build-image/requirements-ci.txt
+COPY python/requirements-ci.txt /usr/local/share/rmp-image/requirements-ci.txt
 RUN set -eux; \
     python3 -m pip install --no-cache-dir --break-system-packages \
         --require-hashes --only-binary=:all: \
-        -r /usr/local/share/raylib-build-image/requirements-ci.txt; \
+        -r /usr/local/share/rmp-image/requirements-ci.txt; \
     python3 -c "import yaml, pygments; \
 assert yaml.__file__.startswith('/usr/lib/python3/dist-packages/'), yaml.__file__; \
 assert pygments.__file__.startswith('/usr/lib/python3/dist-packages/'), pygments.__file__"; \
@@ -489,7 +489,7 @@ RUN set -eux; \
 # the build finds.
 # Zig, used ONLY as a C/C++ cross-compiler for the Linux targets, so the shipped
 # binary can ask for an older glibc than this image has. See [linux] glibc in
-# raylib_multiplatform.toml and tools/linux_build.sh.
+# rmp.toml and tools/linux_build.sh.
 ARG ZIG_VERSION=0.16.0
 ARG ZIG_SHA256_X86_64=70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
 ARG ZIG_SHA256_AARCH64=ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17
@@ -626,7 +626,7 @@ ENV PATH=${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools
 # arm64 has no Android SDK (see above), so there the Gradle home is an empty,
 # writable directory: the variable never points at nothing.
 ENV GRADLE_USER_HOME=/opt/gradle-home
-# The raylib_multiplatform commit whose Android build warms the Gradle home
+# The rmp commit whose Android build warms the Gradle home
 # (amd64 only; see the Gradle section). A full SHA, for the same reason emsdk is
 # pinned by one. Bump it when raymob's Gradle, AGP or dependencies change.
 ARG GRADLE_WARM_COMMIT=259e1b349dfbb7a7c2e93523e6605656aefec458
@@ -635,7 +635,7 @@ RUN set -eux; \
     if [ "$TARGETARCH" = "amd64" ]; then \
         mkdir -p "$GRADLE_USER_HOME/init.d"; \
         printf '%s\n' \
-            '// From the raylib-build image: this Gradle home is warmed for' \
+            '// From the rmp-image-build image: this Gradle home is warmed for' \
             '// --offline builds, and cleanup would delete what one build did not' \
             '// touch for 30 days -- which --offline cannot download back.' \
             'beforeSettings { settings ->' \
@@ -646,7 +646,7 @@ RUN set -eux; \
             > "$GRADLE_USER_HOME/init.d/rmp-keep-cache.gradle"; \
         src=/tmp/rmp-warm; \
         git init -q "$src"; \
-        git -C "$src" remote add origin https://github.com/omardev29/raylib_multiplatform.git; \
+        git -C "$src" remote add origin https://github.com/omardev29/rmp.git; \
         git -C "$src" fetch -q --depth 1 origin "$GRADLE_WARM_COMMIT"; \
         git -C "$src" checkout -q FETCH_HEAD; \
         export ANDROID_KEYSTORE_FILE="$src/raymob/release.keystore" \
@@ -685,7 +685,7 @@ RUN set -eux; \
         test -n "$ads_version"; \
         ls "$GRADLE_USER_HOME/wrapper/dists/gradle-${gradle_version}-bin/"*"/gradle-${gradle_version}/bin/gradle"; \
         printf '%s\n' \
-            "# What this Gradle home was warmed with. Written by the raylib-build image." \
+            "# What this Gradle home was warmed with. Written by the rmp-image-build image." \
             "gradle=${gradle_version}" \
             "agp=${agp_version}" \
             "play_services_ads=${ads_version}" \
@@ -761,10 +761,10 @@ RUN set -eux; \
       kv android_ndk           "${ANDROID_NDK_VERSION}"; \
       printf '  "%s": "%s"\n' android_sdk_cmake "${ANDROID_SDK_CMAKE}"; \
       echo '}'; \
-    } > /etc/raylib-build-image.json; \
-    cat /etc/raylib-build-image.json; \
-    python3 -m json.tool /etc/raylib-build-image.json > /dev/null; \
-    if grep -n '": ""' /etc/raylib-build-image.json; then \
+    } > /etc/rmp-image-build.json; \
+    cat /etc/rmp-image-build.json; \
+    python3 -m json.tool /etc/rmp-image-build.json > /dev/null; \
+    if grep -n '": ""' /etc/rmp-image-build.json; then \
         echo "FAIL: a manifest key above read an empty version" >&2; \
         exit 1; \
     fi
