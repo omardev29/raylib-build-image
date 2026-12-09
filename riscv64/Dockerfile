@@ -75,7 +75,13 @@ RUN set -eu; \
 # retry runs the command again, up to ten times, waiting 30 s longer each
 # time. What a failed install did fetch stays in /var/cache/apt/archives --
 # docker-clean empties it only after dpkg or an update runs -- so each try
-# fetches what the one before did not.
+# fetches what the one before did not. And an update says it failed only with
+# --error-on=any: an index it could not fetch after a failure apt calls
+# transient is a "W: Failed to fetch" and exit status 0, and the install after
+# it finds no gcc. That is how the first build with retry died on 2026-12-09:
+# noble's InRelease ignored three times, then a 502, a W, and ten installs that
+# found nothing. A local source that refuses the connection does the same:
+# exit 0 without the flag, 100 with it.
 RUN set -eux; \
     retry() { \
         n=1; \
@@ -86,7 +92,7 @@ RUN set -eux; \
             n=$((n + 1)); \
         done; \
     }; \
-    retry apt-get update; \
+    retry apt-get update --error-on=any; \
     retry apt-get install -y --no-install-recommends ca-certificates; \
     rm -rf /var/lib/apt/lists/*; \
     rm -f /etc/apt/sources.list.d/ubuntu.sources; \
@@ -97,7 +103,7 @@ RUN set -eux; \
         > /etc/apt/sources.list; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' \
         > /etc/apt/apt.conf.d/99no-check-valid-until; \
-    retry apt-get update
+    retry apt-get update --error-on=any
 
 # What the framework's riscv64 job runs, and nothing else:
 #   build-essential gcc g++  the compilers, gcc 13 like the cross toolchain
