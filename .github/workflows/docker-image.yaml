@@ -96,6 +96,7 @@ jobs:
         run: |
           owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
           echo "name=${owner}/rmp-image-build" >> "$GITHUB_OUTPUT"
+          echo "old_name=${owner}/raylib-build" >> "$GITHUB_OUTPUT"
 
       # On main: pushed BY DIGEST and untagged, the image of one architecture;
       # the publish job below makes the tagged list out of the two. Elsewhere:
@@ -116,7 +117,16 @@ jobs:
           # Registry cache, one per architecture, not type=gha: this image is
           # ~10 GB and mode=max blows straight through the 10 GB per-repo
           # Actions cache limit, evicting itself on every run.
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ steps.img.outputs.name }}:buildcache-${{ matrix.arch }}
+          # And the cache the image was built into while it was called
+          # raylib-build, read and never written: the first build under the new
+          # name reuses every layer the rename did not touch -- all of apt's,
+          # which snapshot.ubuntu.com answered with 503s for hours on
+          # 2026-12-09 -- instead of starting from nothing. Once
+          # rmp-image-build has a cache of its own this line finds layers it no
+          # longer needs, and a missing cache is a warning, never a failure.
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ steps.img.outputs.name }}:buildcache-${{ matrix.arch }}
+            type=registry,ref=${{ env.REGISTRY }}/${{ steps.img.outputs.old_name }}:buildcache-${{ matrix.arch }}
           cache-to: ${{ env.PUBLISH == 'true' && format('type=registry,ref={0}/{1}:buildcache-{2},mode=max', env.REGISTRY, steps.img.outputs.name, matrix.arch) || '' }}
 
       # The image this job built, run on its own architecture -- natively, with
