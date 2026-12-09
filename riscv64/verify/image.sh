@@ -10,7 +10,7 @@
 # it. Not COPYed into the image: changing a check here does not rebuild it.
 set -eu
 
-MANIFEST=/etc/raylib-build-riscv64.json
+MANIFEST=/etc/rmp-image-build-riscv64.json
 cat "$MANIFEST"
 python3 -m json.tool "$MANIFEST" > /dev/null
 

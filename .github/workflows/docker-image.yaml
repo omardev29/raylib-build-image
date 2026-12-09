@@ -1,5 +1,5 @@
 # Builds the CI build-image (Dockerfile) and pushes it to GHCR.
-# The raylib_multiplatform repo runs its Linux jobs inside this image, so
+# The rmp repo runs its Linux jobs inside this image, so
 # toolchains are frozen and nothing is downloaded at job time.
 #
 # Each architecture is built on a runner OF that architecture -- ubuntu-24.04
@@ -95,7 +95,7 @@ jobs:
         id: img
         run: |
           owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
-          echo "name=${owner}/raylib-build" >> "$GITHUB_OUTPUT"
+          echo "name=${owner}/rmp-image-build" >> "$GITHUB_OUTPUT"
 
       # On main: pushed BY DIGEST and untagged, the image of one architecture;
       # the publish job below makes the tagged list out of the two. Elsewhere:
@@ -202,7 +202,7 @@ jobs:
         id: img
         run: |
           owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
-          echo "name=${owner}/raylib-build" >> "$GITHUB_OUTPUT"
+          echo "name=${owner}/rmp-image-build" >> "$GITHUB_OUTPUT"
 
       - name: The list, tagged with the commit
         id: list
@@ -271,6 +271,6 @@ jobs:
             echo "${IMAGE}@${LIST}"
             echo '```'
             echo
-            echo "Pin this in \`raylib_multiplatform\`'s \`ci.yml\` (\`BUILD_IMAGE\`)."
+            echo "Pin this in \`rmp\`'s \`ci.yml\` (\`BUILD_IMAGE\`)."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "${IMAGE}@${LIST}"

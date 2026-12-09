@@ -1,6 +1,6 @@
-# raylib_multiplatform -- the Alpine its musl binary is started on
+# rmp -- the Alpine its musl binary is started on
 #
-#   ghcr.io/omardev29/raylib-run-alpine
+#   ghcr.io/omardev29/rmp-image-run-alpine
 #
 # The framework's `musl-x64-run` job starts the linux-x64-musl game on Alpine,
 # twice: the headless build, which renders the golden frame in software, and
@@ -26,7 +26,7 @@
 # snapshot archive to point at, the way the build image points at
 # snapshot.ubuntu.com. What CI runs is frozen by the image digest the framework
 # pins; what a rebuild would install floats within v3.20, and the manifest
-# (/etc/raylib-run-alpine.json) records every installed package and version,
+# (/etc/rmp-image-run-alpine.json) records every installed package and version,
 # read out of apk's own database, so two builds can be compared line by line.
 #
 # NO INIT IS BAKED IN. The job starts the shipped game under xvfb-run with
@@ -38,7 +38,7 @@
 # job's container for no gain. The hang belongs to how a container is started,
 # and the job is where that is decided and tested.
 #
-#   docker build -t raylib-run-alpine alpine/
+#   docker build -t rmp-image-run-alpine alpine/
 
 # Alpine 3.20.10, by digest: the one the framework's job pulled from Docker Hub
 # until this image replaced it. ARG-before-FROM is the only way to parameterise
@@ -95,7 +95,7 @@ RUN set -eu; \
     case "$(apk --print-arch)" in x86_64) arch=amd64 ;; *) arch="$(apk --print-arch)" ;; esac; \
     { \
       echo '{'; \
-      printf '  "image": "%s",\n' raylib-run-alpine; \
+      printf '  "image": "%s",\n' rmp-image-run-alpine; \
       printf '  "arch": "%s",\n' "$arch"; \
       printf '  "alpine": "%s",\n' "$(cat /etc/alpine-release)"; \
       printf '  "alpine_digest": "%s",\n' "${ALPINE_DIGEST}"; \
@@ -105,9 +105,9 @@ RUN set -eu; \
         | sort | sed '$ s/,$//'; \
       echo '  }'; \
       echo '}'; \
-    } > /etc/raylib-run-alpine.json; \
-    cat /etc/raylib-run-alpine.json; \
-    if grep -n '": ""' /etc/raylib-run-alpine.json; then \
+    } > /etc/rmp-image-run-alpine.json; \
+    cat /etc/rmp-image-run-alpine.json; \
+    if grep -n '": ""' /etc/rmp-image-run-alpine.json; then \
         echo "FAIL: a manifest key above read an empty value" >&2; \
         exit 1; \
     fi

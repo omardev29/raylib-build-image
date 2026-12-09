@@ -1,6 +1,6 @@
-# raylib_multiplatform -- the image its riscv64 build runs in, on RISC-V
+# rmp -- the image its riscv64 build runs in, on RISC-V
 #
-#   ghcr.io/omardev29/raylib-build-riscv64
+#   ghcr.io/omardev29/rmp-image-build-riscv64
 #
 # The framework's linux-riscv64-glibc target is built twice over, by choice:
 # natively, on a RISE RISC-V runner (`runs-on: ubuntu-24.04-riscv`, real
@@ -10,7 +10,7 @@
 # runs on the RISE runner and enters this image with `docker run` for the
 # commands that build, pack and start the game.
 #
-# WHY NOT THE BUILD IMAGE. ghcr.io/omardev29/raylib-build is amd64 and arm64,
+# WHY NOT THE BUILD IMAGE. ghcr.io/omardev29/rmp-image-build is amd64 and arm64,
 # and most of what it carries has no riscv64 build at all -- zig's warmed libc++
 # cache, Mull, emsdk, the Android SDK and NDK, the Gradle home, mingw, wine,
 # xwin, Kitware's CMake binaries, UPX's release binaries. The riscv64 job needs
@@ -36,11 +36,11 @@
 # NO UPX. The framework never packs linux-riscv64-glibc: UPX 5.2.0's riscv64
 # stub dies with SIGTRAP on every kernel before 6.3, RISE's 5.10 among them --
 # memfd_create(MFD_EXEC) is EINVAL there, and that stub, unlike amd64's and
-# arm64's, never tries again without the flag (raylib_multiplatform's
+# arm64's, never tries again without the flag (rmp's
 # CLAUDE.md). tools/upx_pack.sh leaves a target [upx] does not pack without
 # calling upx at all.
 #
-#   docker build -t raylib-build-riscv64 riscv64/        # on a riscv64 machine
+#   docker build -t rmp-image-build-riscv64 riscv64/        # on a riscv64 machine
 
 ARG UBUNTU_DIGEST=sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c538ea
 FROM ubuntu:24.04@${UBUNTU_DIGEST}
@@ -136,7 +136,7 @@ RUN set -eu; \
     deb() { dpkg-query -W -f='${Version}' "$1"; }; \
     { \
       echo '{'; \
-      kv image        raylib-build-riscv64; \
+      kv image        rmp-image-build-riscv64; \
       kv arch         "$(dpkg --print-architecture)"; \
       kv ubuntu       "$(. /etc/os-release && echo "$VERSION_ID")"; \
       kv ubuntu_digest "${UBUNTU_DIGEST}"; \
@@ -148,10 +148,10 @@ RUN set -eu; \
       kv python       "$(python3 -c 'import platform; print(platform.python_version())')"; \
       printf '  "%s": "%s"\n' mesa "$(deb libgl1-mesa-dri)"; \
       echo '}'; \
-    } > /etc/raylib-build-riscv64.json; \
-    cat /etc/raylib-build-riscv64.json; \
-    python3 -m json.tool /etc/raylib-build-riscv64.json > /dev/null; \
-    if grep -n '": ""' /etc/raylib-build-riscv64.json; then \
+    } > /etc/rmp-image-build-riscv64.json; \
+    cat /etc/rmp-image-build-riscv64.json; \
+    python3 -m json.tool /etc/rmp-image-build-riscv64.json > /dev/null; \
+    if grep -n '": ""' /etc/rmp-image-build-riscv64.json; then \
         echo "FAIL: a manifest key above read an empty value" >&2; \
         exit 1; \
     fi

@@ -15,8 +15,8 @@ set -euo pipefail
 
 : "${EXPECT_ARCH:?EXPECT_ARCH must be amd64 or arm64}"
 
-cat /etc/raylib-build-image.json
-grep -q "\"arch\": \"${EXPECT_ARCH}\"" /etc/raylib-build-image.json
+cat /etc/rmp-image-build.json
+grep -q "\"arch\": \"${EXPECT_ARCH}\"" /etc/rmp-image-build.json
 test "$(dpkg --print-architecture)" = "${EXPECT_ARCH}"
 
 cmake --version | head -1
@@ -46,7 +46,7 @@ mull-runner-18 --version | head -1
 test -f /usr/lib/mull-ir-frontend-18
 python3 -c "import hypothesis, mutmut, pytest; print('hypothesis', hypothesis.__version__, 'pytest', pytest.__version__)"
 for key in llvm cppcheck mull hypothesis mutmut pytest; do
-    grep -q "\"${key}\": \"[^\"]" /etc/raylib-build-image.json
+    grep -q "\"${key}\": \"[^\"]" /etc/rmp-image-build.json
 done
 
 # Android, butler and actionlint are amd64-only by construction (see their
@@ -61,7 +61,7 @@ case "${EXPECT_ARCH}" in
         # The Gradle home that lets the Android job build --offline.
         cat "$GRADLE_USER_HOME/rmp-warm.properties"
         for key in gradle agp play_services_ads gradle_warm_commit; do
-            grep -q "\"${key}\": \"[^\"]" /etc/raylib-build-image.json
+            grep -q "\"${key}\": \"[^\"]" /etc/rmp-image-build.json
         done
         echo "OK: amd64-only tools present"
         ;;
@@ -71,7 +71,7 @@ case "${EXPECT_ARCH}" in
             exit 1
         fi
         if [ -e "${GRADLE_USER_HOME:-/nonexistent}/rmp-warm.properties" ] ||
-            grep -q "\"gradle\":" /etc/raylib-build-image.json; then
+            grep -q "\"gradle\":" /etc/rmp-image-build.json; then
             echo "FAIL: arm64 image unexpectedly carries a warmed Gradle home" >&2
             exit 1
         fi
