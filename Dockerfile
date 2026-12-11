@@ -105,6 +105,14 @@ RUN apt-get install -y --no-install-recommends \
         # Depends pull in Debian's python3-pygments, which is why
         # python/requirements-ci.in pins Pygments to that exact version.
         cppcheck \
+        # valgrind's memcheck, for the framework's [dev] sanitize =
+        # ["valgrind"] and its nightly run: every leak and bad read of an
+        # uninstrumented Debug build. libc6-dbg is not optional decoration:
+        # valgrind redirects strlen in ld.so by its symbols, and without them
+        # it stops at "Fatal error at startup: a function redirection which is
+        # mandatory for this platform-tool combination cannot be set up".
+        valgrind \
+        libc6-dbg \
         git \
         ca-certificates \
         curl \
@@ -745,6 +753,7 @@ RUN set -eux; \
         kv wine                "$(wine64 --version | sed -nE 's/^wine-([^ ]+).*/\1/p')"; \
       fi; \
       kv cppcheck              "$(cppcheck --version | sed -nE 's/^Cppcheck ([0-9.]+)$/\1/p')"; \
+      kv valgrind              "$(valgrind --version | sed -nE 's/^valgrind-([0-9.]+)$/\1/p')"; \
       kv mull                  "$(mull-runner-18 --version | sed -nE 's/^mull-runner ([0-9.]+)$/\1/p')"; \
       kv hypothesis            "$(pyver hypothesis)"; \
       kv mutmut                "$(pyver mutmut)"; \
@@ -894,6 +903,7 @@ RUN set -eu; \
     check llvm-cov     llvm-cov --version; \
     check llvm-profdata llvm-profdata --version; \
     check cppcheck     cppcheck --version; \
+    check valgrind-v   valgrind --version; \
     check mull-runner  mull-runner-18 --version; \
     check py-test      python3 -c "import hypothesis, mutmut, pytest; print('hypothesis', hypothesis.__version__, '+ mutmut + pytest', pytest.__version__)"; \
     cd /tmp/rmp-smoke; \
@@ -922,6 +932,15 @@ RUN set -eu; \
     refuse asan        "heap-buffer-overflow" ./sanitize heap; \
     refuse ubsan       "signed integer overflow" ./sanitize int; \
     refuse lsan        "detected memory leaks" ./sanitize leak; \
+    # valgrind's memcheck on the same program built WITHOUT a sanitizer (the
+    # two replace malloc, never one process): quiet on the clean run, and the
+    # read past the block and the leak each stop it, with its exit status.
+    check vg-build     g++ -g -O0 sanitize.cpp -o sanitize-plain; \
+    expect valgrind    "ERROR SUMMARY: 0 errors" valgrind --leak-check=full \
+        --errors-for-leak-kinds=definite,indirect --error-exitcode=99 ./sanitize-plain; \
+    refuse vg-heap     "Invalid read of size 4" valgrind --error-exitcode=99 ./sanitize-plain heap; \
+    refuse vg-leak     "definitely lost" valgrind --leak-check=full \
+        --errors-for-leak-kinds=definite,indirect --error-exitcode=99 ./sanitize-plain leak; \
     expect libfuzzer   "Done 100 runs" ./fuzz -runs=100; \
     expect mull        "Mutation score: 75%" mull-runner-18 --allow-surviving ./mull; \
     # Hypothesis under pytest, and mutmut, which forks a pytest per mutant. No
