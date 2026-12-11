@@ -42,10 +42,11 @@ python3 -c "import yaml, PIL, tomllib; print('python deps ok')"
 llvm-cov --version | head -2
 llvm-profdata --version | head -2
 cppcheck --version
+valgrind --version
 mull-runner-18 --version | head -1
 test -f /usr/lib/mull-ir-frontend-18
 python3 -c "import hypothesis, mutmut, pytest; print('hypothesis', hypothesis.__version__, 'pytest', pytest.__version__)"
-for key in llvm cppcheck mull hypothesis mutmut pytest; do
+for key in llvm cppcheck valgrind mull hypothesis mutmut pytest; do
     grep -q "\"${key}\": \"[^\"]" /etc/rmp-image-build.json
 done
 
